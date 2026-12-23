@@ -283,63 +283,39 @@ end
 # union types to/from `Ucl::Object`. These enable `Ucl::Serializable` to
 # work with standard Crystal types automatically.
 
+module Ucl
+  # :nodoc:
+  #
+  # Builds the error raised when a UCL value has the wrong type for the
+  # Crystal type it is deserialized into.
+  def self.type_mismatch(expected, ucl_object : Object) : Error
+    Error.new("Expected #{expected}, got UCL #{ucl_object.type_name} #{ucl_object.to_s_forced.inspect}")
+  end
+end
+
 struct Int
   def to_ucl : Ucl::Object
     Ucl::Object.from(self)
   end
 
   def self.new(ucl_object : Ucl::Object) : self
-    ucl_object.to_i.to_i32!
+    Int32.new(ucl_object)
   end
 end
 
-struct Int8
-  def self.new(ucl_object : Ucl::Object) : self
-    ucl_object.to_i.to_i8!
+{% for type, conv in {Int8 => :to_i8, Int16 => :to_i16, Int32 => :to_i32, Int64 => :to_i64,
+                      UInt8 => :to_u8, UInt16 => :to_u16, UInt32 => :to_u32, UInt64 => :to_u64} %}
+  struct {{ type }}
+    def self.new(ucl_object : Ucl::Object) : self
+      raise Ucl.type_mismatch({{ type }}, ucl_object) unless ucl_object.int?
+      begin
+        ucl_object.to_i.{{ conv.id }}
+      rescue OverflowError
+        raise Ucl::Error.new("Value #{ucl_object.to_i} out of range for {{ type }}")
+      end
+    end
   end
-end
-
-struct Int16
-  def self.new(ucl_object : Ucl::Object) : self
-    ucl_object.to_i.to_i16!
-  end
-end
-
-struct Int32
-  def self.new(ucl_object : Ucl::Object) : self
-    ucl_object.to_i.to_i32!
-  end
-end
-
-struct Int64
-  def self.new(ucl_object : Ucl::Object) : self
-    ucl_object.to_i
-  end
-end
-
-struct UInt8
-  def self.new(ucl_object : Ucl::Object) : self
-    ucl_object.to_i.to_u8!
-  end
-end
-
-struct UInt16
-  def self.new(ucl_object : Ucl::Object) : self
-    ucl_object.to_i.to_u16!
-  end
-end
-
-struct UInt32
-  def self.new(ucl_object : Ucl::Object) : self
-    ucl_object.to_i.to_u32!
-  end
-end
-
-struct UInt64
-  def self.new(ucl_object : Ucl::Object) : self
-    ucl_object.to_i.to_u64!
-  end
-end
+{% end %}
 
 struct Float32
   def to_ucl : Ucl::Object
@@ -347,7 +323,7 @@ struct Float32
   end
 
   def self.new(ucl_object : Ucl::Object) : self
-    ucl_object.to_f.to_f32
+    Float64.new(ucl_object).to_f32
   end
 end
 
@@ -356,7 +332,11 @@ struct Float64
     Ucl::Object.from(self)
   end
 
+  # Accepts UCL floats, integers and time values (e.g. `10s`, in seconds).
   def self.new(ucl_object : Ucl::Object) : self
+    unless ucl_object.float? || ucl_object.int? || ucl_object.time?
+      raise Ucl.type_mismatch(Float64, ucl_object)
+    end
     ucl_object.to_f
   end
 end
@@ -367,6 +347,7 @@ class String
   end
 
   def self.new(ucl_object : Ucl::Object) : self
+    raise Ucl.type_mismatch(String, ucl_object) unless ucl_object.string?
     ucl_object.to_s
   end
 end
@@ -377,6 +358,7 @@ struct Bool
   end
 
   def self.new(ucl_object : Ucl::Object) : self
+    raise Ucl.type_mismatch(Bool, ucl_object) unless ucl_object.boolean?
     ucl_object.to_b
   end
 end
@@ -470,7 +452,7 @@ def Union.new(ucl_object : Ucl::Object)
 
     {% float_type_order = [Float64, Float32] %}
     {% for type in float_type_order.select { |t| T.includes?(t) } %}
-      if ucl_object.float? || ucl_object.time?
+      if ucl_object.float? || ucl_object.time? || ucl_object.int?
         return {{ type }}.new(ucl_object)
       end
     {% end %}

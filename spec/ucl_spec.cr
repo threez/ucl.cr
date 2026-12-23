@@ -639,6 +639,60 @@ describe Ucl do
       end
     end
 
+    describe "type mismatches" do
+      it "raises when a string is given for an integer field" do
+        expect_raises(Ucl::Error, %(ServerConfig#port: Expected Int32, got UCL string "soon")) do
+          ServerConfig.from_ucl(%(host = "a"; port = soon;))
+        end
+      end
+
+      it "raises when a float is given for an integer field" do
+        expect_raises(Ucl::Error, "Expected Int32, got UCL number") do
+          ServerConfig.from_ucl(%(host = "a"; port = 1.5;))
+        end
+      end
+
+      it "raises when a number is given for a string field" do
+        expect_raises(Ucl::Error, %(ServerConfig#host: Expected String, got UCL integer "12345")) do
+          ServerConfig.from_ucl(%(host = 12345; port = 80;))
+        end
+      end
+
+      it "raises when a string is given for a bool field" do
+        expect_raises(Ucl::Error, "Expected Bool, got UCL string") do
+          ServerConfig.from_ucl(%(host = "a"; port = 80; tls = "maybe";))
+        end
+      end
+
+      it "raises when a string is given for a float field" do
+        expect_raises(Ucl::Error, "Expected Float64, got UCL string") do
+          Float64.new(Ucl.parse(%(v = "x";))["v"])
+        end
+      end
+
+      it "raises when a value is out of range" do
+        expect_raises(Ucl::Error, "Value 300 out of range for Int8") do
+          NumericConfig.from_ucl(<<-UCL)
+            small = 300; medium = 1; large = 1; huge = 1; float32 = 1.0; float64 = 1.0;
+            UCL
+        end
+      end
+
+      it "raises for a wrong element type in an array" do
+        expect_raises(Ucl::Error, "Expected Int32, got UCL string") do
+          Array(Int32).from_ucl(%([1, "two", 3]))
+        end
+      end
+
+      it "accepts integers for float fields" do
+        config = NumericConfig.from_ucl(<<-UCL)
+          small = 1; medium = 1; large = 1; huge = 1; float32 = 2; float64 = 3;
+          UCL
+        config.float32.should eq(2.0_f32)
+        config.float64.should eq(3.0)
+      end
+    end
+
     describe "strict mode" do
       it "raises on unknown keys" do
         expect_raises(Ucl::Error, "Unknown UCL attribute") do

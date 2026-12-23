@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-23
+
+### Changed
+
+- **Breaking:** `Ucl::Serializable` (and `String.new`, `Int32.new`, `Bool.new`,
+  `Float64.new`, ... from a `Ucl::Object`) now raises `Ucl::Error` when a value
+  has the wrong UCL type, instead of silently yielding `""`, `0`, `0.0` or
+  `false`. For example `term_days = soon` for an `Int32` field, or an unquoted
+  `postcode = 12345` for a `String` field, now fail with
+  `Error deserializing Account#term_days: Expected Int32, got UCL string "soon"`.
+- Integer fields now raise `Ucl::Error` on overflow (e.g. `300` into `Int8`)
+  instead of wrapping around.
+- Float fields accept UCL integers (`ratio = 2`).
+
 ## [0.1.2] - 2026-10-11
 
 ### Changed
