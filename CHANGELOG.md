@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Ucl::Object#[]=` added a second value if the key existed instead of replacing
   it. Assigning an object that already had a key, as in `a["x"] = b["y"]`,
   renamed the key in `b`; such objects are now copied.
+- An index on a value that is not an array, for example `obj[0]?` on an object,
+  and `Ucl::Object#<<` on an object crashed the program. The lookup now returns
+  `nil` and `#<<` raises `Ucl::Error`, as does `#[]=` on a value that is not an
+  object, which was ignored. `#[]?` returns `nil` for a negative index instead
+  of raising `OverflowError`.
 
 ## [0.2.0] - 2026-12-23
 

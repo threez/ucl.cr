@@ -181,6 +181,7 @@ module Ucl
 
     # Accesses an array element by index, returning `nil` if out of bounds.
     def []?(index : Int) : Object?
+      return if !array? || index < 0
       ptr = Lib.ucl_array_find_index(@ptr, index.to_u32)
       ptr.null? ? nil : child(ptr)
     end
@@ -403,6 +404,7 @@ module Ucl
     # Sets a key to a `Ucl::Object` value. Replaces any existing value
     # for the key.
     def []=(key : String, value : Object) : Object
+      raise Error.new("Cannot set a key of a UCL #{type_name}") unless object? || null?
       # An object stores its own key, so it cannot be in two places
       value = value.deep_copy if value.key
       # Ref the child so both the parent tree and the Crystal wrapper can unref independently
@@ -419,6 +421,7 @@ module Ucl
 
     # Appends a `Ucl::Object` to this array.
     def <<(value : Object) : self
+      raise Error.new("Cannot append to a UCL #{type_name}") unless array?
       Lib.ucl_object_ref(value.to_unsafe)
       Lib.ucl_array_append(@ptr, value.to_unsafe)
       self

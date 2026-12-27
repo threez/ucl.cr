@@ -898,4 +898,19 @@ describe Ucl do
       second.to_any.should eq({"b" => 5})
     end
   end
+
+  describe "access with the wrong type" do
+    it "returns nil for an index if the value is not an array or the index is negative" do
+      obj = Ucl.parse(%(arr = [1, 2]; num = 1;))
+      obj[0]?.should be_nil
+      obj["num"][0]?.should be_nil
+      obj["arr"][-1]?.should be_nil
+      expect_raises(Ucl::Error, "Index out of bounds: 0") { obj[0] }
+    end
+
+    it "raises when a value cannot take children" do
+      expect_raises(Ucl::Error, "Cannot append to a UCL object") { Ucl::Object.new_object << 1 }
+      expect_raises(Ucl::Error, "Cannot set a key of a UCL integer") { Ucl::Object.from(1)["a"] = 1 }
+    end
+  end
 end
