@@ -345,7 +345,7 @@ module Ucl
         hash = {} of String => AnyValue
         each do |obj|
           if k = obj.key
-            hash[k] = obj.to_any
+            hash[k] = obj.repeated? ? obj.map(&.to_any.as(AnyValue)).as(AnyValue) : obj.to_any
           end
         end
         hash
@@ -501,6 +501,11 @@ module Ucl
     # Returns the raw `ucl_object_t` pointer for interop with the C library.
     def to_unsafe : Lib::UclObjectT*
       @ptr
+    end
+
+    # `a = 1; a = 2;` is an implicit array: the values are a linked list.
+    protected def repeated? : Bool
+      !object? && !array? && !@ptr.value.next.null?
     end
 
     # The reference count keeps the object if it is deleted from its parent.

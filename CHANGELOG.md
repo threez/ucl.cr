@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `nil` and `#<<` raises `Ucl::Error`, as does `#[]=` on a value that is not an
   object, which was ignored. `#[]?` returns `nil` for a negative index instead
   of raising `OverflowError`.
+- `Ucl::Object#to_any` only returned the first value of a repeated key such as
+  `a = 1; a = 2;`. It now returns an array.
 
 ## [0.2.0] - 2026-12-23
 

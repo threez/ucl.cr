@@ -913,4 +913,8 @@ describe Ucl do
       expect_raises(Ucl::Error, "Cannot set a key of a UCL integer") { Ucl::Object.from(1)["a"] = 1 }
     end
   end
+
+  it "keeps all values of a repeated key in #to_any" do
+    Ucl.parse(%(a = 1; a = "x"; b = 2;)).to_any.should eq({"a" => [1, "x"], "b" => 2})
+  end
 end
