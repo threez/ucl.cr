@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of raising `OverflowError`.
 - `Ucl::Object#to_any` only returned the first value of a repeated key such as
   `a = 1; a = 2;`. It now returns an array.
+- `Ucl::Object#emit` with `MsgPack` and strings with a null byte were cut off at
+  the first null byte.
 
 ## [0.2.0] - 2026-12-23
 

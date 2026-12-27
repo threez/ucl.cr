@@ -917,4 +917,15 @@ describe Ucl do
   it "keeps all values of a repeated key in #to_any" do
     Ucl.parse(%(a = 1; a = "x"; b = 2;)).to_any.should eq({"a" => [1, "x"], "b" => 2})
   end
+
+  it "emits MessagePack that contains null bytes" do
+    bytes = Ucl.parse(%(a = 1; b = 0; c = 2;)).emit(Ucl::Lib::UclEmitter::MsgPack).to_slice
+    bytes.should eq(Bytes[0x83, 0xa1, 0x61, 1, 0xa1, 0x62, 0, 0xa1, 0x63, 2])
+  end
+
+  it "keeps strings with null bytes" do
+    Ucl::Object.from("a\0b").to_s.should eq("a\0b")
+    Ucl::Object.from("a\0b").to_s?.should eq("a\0b")
+    Ucl::Object.from("").to_s.should eq("")
+  end
 end

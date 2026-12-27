@@ -108,8 +108,8 @@ module Ucl
     #
     # For safe extraction that returns `nil` on type mismatch, use `#to_s?`.
     def to_s : String
-      ptr = Lib.ucl_object_tostring(@ptr)
-      ptr.null? ? "" : String.new(ptr)
+      ptr = Lib.ucl_object_tolstring(@ptr, out len)
+      ptr.null? ? "" : String.new(ptr, len)
     end
 
     # :nodoc:
@@ -146,10 +146,7 @@ module Ucl
 
     # Safely extracts the string value, returning `nil` if this is not a string.
     def to_s? : String?
-      target = uninitialized UInt8*
-      if Lib.ucl_object_tostring_safe(@ptr, pointerof(target))
-        target.null? ? nil : String.new(target)
-      end
+      to_s if string?
     end
 
     # Looks up a child object by key. Raises `Ucl::Error` if the key is not found.
@@ -288,9 +285,11 @@ module Ucl
     #
     # Raises `Ucl::Error` if emission fails.
     def emit(format : Lib::UclEmitter = Lib::UclEmitter::Config) : String
-      ptr = Lib.ucl_object_emit(@ptr, format)
+      # MessagePack may contain null bytes, the length is not set for all formats
+      len = LibC::SizeT.new(0)
+      ptr = Lib.ucl_object_emit_len(@ptr, format, pointerof(len))
       raise Error.new("Failed to emit UCL object") if ptr.null?
-      result = String.new(ptr)
+      result = format.msg_pack? ? String.new(ptr, len) : String.new(ptr)
       LibC.free(ptr.as(Void*))
       result
     end
@@ -371,7 +370,7 @@ module Ucl
 
     # Creates a new owned UCL object from a Crystal string.
     def self.from(value : String) : Object
-      Object.new(Lib.ucl_object_fromstring(value.to_unsafe), owned: true)
+      Object.new(Lib.ucl_object_fromlstring(value.to_unsafe, value.bytesize), owned: true)
     end
 
     # Creates a new owned UCL null object.
