@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   used freed memory once the parsed tree was garbage collected, for example with
   `server = Ucl.parse_file(path)["server"]`, or once they were deleted from
   their parent. The same happened to all strings parsed with `ZeroCopy`.
+- `Ucl::Object#[]=` added a second value if the key existed instead of replacing
+  it. Assigning an object that already had a key, as in `a["x"] = b["y"]`,
+  renamed the key in `b`; such objects are now copied.
 
 ## [0.2.0] - 2026-12-23
 

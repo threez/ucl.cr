@@ -403,9 +403,11 @@ module Ucl
     # Sets a key to a `Ucl::Object` value. Replaces any existing value
     # for the key.
     def []=(key : String, value : Object) : Object
+      # An object stores its own key, so it cannot be in two places
+      value = value.deep_copy if value.key
       # Ref the child so both the parent tree and the Crystal wrapper can unref independently
       Lib.ucl_object_ref(value.to_unsafe)
-      Lib.ucl_object_insert_key(@ptr, value.to_unsafe, key.to_unsafe, 0_u64, true)
+      Lib.ucl_object_replace_key(@ptr, value.to_unsafe, key.to_unsafe, 0_u64, true)
       value
     end
 

@@ -869,4 +869,33 @@ describe Ucl do
       objects.each_with_index { |obj, i| obj["key"].to_s.should eq("value number #{i}") }
     end
   end
+
+  describe "Object#[]=" do
+    it "replaces the value of an existing key" do
+      obj = Ucl.parse(%(a = 1; b = 2;))
+      old = obj["a"]
+      obj["a"] = "two"
+      obj["a"].to_s.should eq("two")
+      obj["a"].size.should eq(1)
+      obj.size.should eq(2)
+      old.to_i.should eq(1)
+    end
+
+    it "does not change an object that already has a key" do
+      source = Ucl.parse(%(y = "1"; z = 2;))
+      target = Ucl::Object.new_object
+      target["x"] = source["y"]
+      target["x"].to_s.should eq("1")
+      target.map(&.key).should eq(["x"])
+      source.map(&.key).should eq(["y", "z"])
+
+      value = Ucl::Object.from(5)
+      first = Ucl::Object.new_object
+      second = Ucl::Object.new_object
+      first["a"] = value
+      second["b"] = value
+      first.to_any.should eq({"a" => 5})
+      second.to_any.should eq({"b" => 5})
+    end
+  end
 end
