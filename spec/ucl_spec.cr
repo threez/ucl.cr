@@ -43,6 +43,13 @@ class StrictConfig
   property name : String
 end
 
+class UnmappedConfig
+  include Ucl::Serializable
+  include Ucl::Serializable::Unmapped
+
+  property name : String
+end
+
 class NumericConfig
   include Ucl::Serializable
 
@@ -838,5 +845,100 @@ describe Ucl do
         end
       end
     end
+  end
+
+  describe "lifetime" do
+    it "keeps the tree alive as long as a child is used" do
+      children = Array.new(200) { Ucl.parse(%(server { host = "localhost.example.com"; }))["server"] }
+      5.times do
+        GC.collect
+        200.times { Ucl.parse(%(other = "overwrites freed memory";)) }
+      end
+      children.each(&.["host"].to_s.should eq("localhost.example.com"))
+    end
+
+    it "keeps a child usable that is deleted from its parent" do
+      obj = Ucl.parse(%(a { b = "a string that is not stored inline"; }))
+      child = obj["a"]
+      obj.delete("a").should be_true
+      20.times { Ucl.parse(%(other = "overwrites freed memory";)) }
+      child["b"].to_s.should eq("a string that is not stored inline")
+    end
+
+    it "keeps the input alive for zero-copy parsing" do
+      objects = Array.new(200) do |i|
+        Ucl.parse(%(key = "value number #{i}";), Ucl::Lib::UclParserFlags::ZeroCopy)
+      end
+      5.times do
+        GC.collect
+        200.times { |i| "xxxxxxxxxxxxxxxxxxxx = xxxxxxxx#{i}" }
+      end
+      objects.each_with_index { |obj, i| obj["key"].to_s.should eq("value number #{i}") }
+    end
+  end
+
+  describe "Object#[]=" do
+    it "replaces the value of an existing key" do
+      obj = Ucl.parse(%(a = 1; b = 2;))
+      old = obj["a"]
+      obj["a"] = "two"
+      obj["a"].to_s.should eq("two")
+      obj["a"].size.should eq(1)
+      obj.size.should eq(2)
+      old.to_i.should eq(1)
+    end
+
+    it "does not change an object that already has a key" do
+      source = Ucl.parse(%(y = "1"; z = 2;))
+      target = Ucl::Object.new_object
+      target["x"] = source["y"]
+      target["x"].to_s.should eq("1")
+      target.map(&.key).should eq(["x"])
+      source.map(&.key).should eq(["y", "z"])
+
+      value = Ucl::Object.from(5)
+      first = Ucl::Object.new_object
+      second = Ucl::Object.new_object
+      first["a"] = value
+      second["b"] = value
+      first.to_any.should eq({"a" => 5})
+      second.to_any.should eq({"b" => 5})
+    end
+  end
+
+  describe "access with the wrong type" do
+    it "returns nil for an index if the value is not an array or the index is negative" do
+      obj = Ucl.parse(%(arr = [1, 2]; num = 1;))
+      obj[0]?.should be_nil
+      obj["num"][0]?.should be_nil
+      obj["arr"][-1]?.should be_nil
+      expect_raises(Ucl::Error, "Index out of bounds: 0") { obj[0] }
+    end
+
+    it "raises when a value cannot take children" do
+      expect_raises(Ucl::Error, "Cannot append to a UCL object") { Ucl::Object.new_object << 1 }
+      expect_raises(Ucl::Error, "Cannot set a key of a UCL integer") { Ucl::Object.from(1)["a"] = 1 }
+    end
+  end
+
+  it "keeps all values of a repeated key in #to_any" do
+    Ucl.parse(%(a = 1; a = "x"; b = 2;)).to_any.should eq({"a" => [1, "x"], "b" => 2})
+  end
+
+  it "emits MessagePack that contains null bytes" do
+    bytes = Ucl.parse(%(a = 1; b = 0; c = 2;)).emit(Ucl::Lib::UclEmitter::MsgPack).to_slice
+    bytes.should eq(Bytes[0x83, 0xa1, 0x61, 1, 0xa1, 0x62, 0, 0xa1, 0x63, 2])
+  end
+
+  it "keeps strings with null bytes" do
+    Ucl::Object.from("a\0b").to_s.should eq("a\0b")
+    Ucl::Object.from("a\0b").to_s?.should eq("a\0b")
+    Ucl::Object.from("").to_s.should eq("")
+  end
+
+  it "captures unknown keys with Unmapped" do
+    config = UnmappedConfig.from_ucl(%(name = "test"; extra = 1; more { list = [1, "x"]; }))
+    config.ucl_unmapped.should eq({"extra" => 1, "more" => {"list" => [1, "x"]}})
+    UnmappedConfig.from_ucl(config.to_ucl_string).ucl_unmapped.should eq(config.ucl_unmapped)
   end
 end
