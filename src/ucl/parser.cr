@@ -16,11 +16,16 @@ module Ucl
   # ```
   class Parser
     @ptr : Lib::UclParser*
+    @zero_copy : Bool
+
+    # Objects refer to the input if it is parsed with `ZeroCopy`.
+    @input = [] of String
 
     # Creates a new parser with the given flags.
     #
     # Raises `Ucl::Error` if the parser cannot be allocated.
     def initialize(flags : Lib::UclParserFlags = Lib::UclParserFlags::Default)
+      @zero_copy = flags.zero_copy?
       @ptr = Lib.ucl_parser_new(flags.to_i)
       raise Error.new("Failed to allocate UCL parser") if @ptr.null?
     end
@@ -36,6 +41,7 @@ module Ucl
     #
     # Raises `Ucl::ParseError` if the string contains invalid UCL syntax.
     def add_string(data : String) : self
+      @input << data if @zero_copy
       result = Lib.ucl_parser_add_string(@ptr, data.to_unsafe, data.bytesize)
       check_error! unless result
       self
@@ -68,7 +74,7 @@ module Ucl
         check_error!
         raise Error.new("Parser returned null object")
       end
-      Object.new(ptr, owned: true)
+      Object.new(ptr, owned: true, parent: @zero_copy ? self : nil)
     end
 
     # Registers a variable for `$VAR` substitution during parsing.

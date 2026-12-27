@@ -839,4 +839,34 @@ describe Ucl do
       end
     end
   end
+
+  describe "lifetime" do
+    it "keeps the tree alive as long as a child is used" do
+      children = Array.new(200) { Ucl.parse(%(server { host = "localhost.example.com"; }))["server"] }
+      5.times do
+        GC.collect
+        200.times { Ucl.parse(%(other = "overwrites freed memory";)) }
+      end
+      children.each(&.["host"].to_s.should eq("localhost.example.com"))
+    end
+
+    it "keeps a child usable that is deleted from its parent" do
+      obj = Ucl.parse(%(a { b = "a string that is not stored inline"; }))
+      child = obj["a"]
+      obj.delete("a").should be_true
+      20.times { Ucl.parse(%(other = "overwrites freed memory";)) }
+      child["b"].to_s.should eq("a string that is not stored inline")
+    end
+
+    it "keeps the input alive for zero-copy parsing" do
+      objects = Array.new(200) do |i|
+        Ucl.parse(%(key = "value number #{i}";), Ucl::Lib::UclParserFlags::ZeroCopy)
+      end
+      5.times do
+        GC.collect
+        200.times { |i| "xxxxxxxxxxxxxxxxxxxx = xxxxxxxx#{i}" }
+      end
+      objects.each_with_index { |obj, i| obj["key"].to_s.should eq("value number #{i}") }
+    end
+  end
 end

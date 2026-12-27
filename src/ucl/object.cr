@@ -5,7 +5,7 @@ module Ucl
   # Objects are reference-counted. Objects returned from `Ucl.parse` or
   # constructed via `Object.new_object` / `Object.new_array` are *owned*
   # and automatically freed. Objects obtained by key/index lookup or
-  # iteration are *borrowed* and remain valid as long as their parent is alive.
+  # iteration share the data of their parent and keep it alive.
   #
   # Includes `Enumerable(Object)` -- iterating over an object yields its
   # key-value entries; iterating over an array yields its elements.
@@ -22,7 +22,9 @@ module Ucl
     @ptr : Lib::UclObjectT*
     @owned : Bool
 
-    protected def initialize(@ptr : Lib::UclObjectT*, @owned : Bool = false)
+    # *parent* is what the data of the object belongs to. The reference prevents
+    # that it is freed while the object is in use.
+    protected def initialize(@ptr : Lib::UclObjectT*, @owned : Bool = false, @parent : (Object | Parser)? = nil)
     end
 
     # :nodoc:
@@ -164,7 +166,7 @@ module Ucl
     # Looks up a child object by key, returning `nil` if not found.
     def []?(key : String) : Object?
       ptr = Lib.ucl_object_lookup(@ptr, key.to_unsafe)
-      ptr.null? ? nil : Object.new(ptr, owned: false)
+      ptr.null? ? nil : child(ptr)
     end
 
     # Accesses an array element by index. Raises `Ucl::Error` if out of bounds.
@@ -180,7 +182,7 @@ module Ucl
     # Accesses an array element by index, returning `nil` if out of bounds.
     def []?(index : Int) : Object?
       ptr = Lib.ucl_array_find_index(@ptr, index.to_u32)
-      ptr.null? ? nil : Object.new(ptr, owned: false)
+      ptr.null? ? nil : child(ptr)
     end
 
     # Looks up a nested value using dot-separated path notation.
@@ -198,7 +200,7 @@ module Ucl
     # returning `nil` if not found.
     def at?(path : String) : Object?
       ptr = Lib.ucl_object_lookup_path(@ptr, path.to_unsafe)
-      ptr.null? ? nil : Object.new(ptr, owned: false)
+      ptr.null? ? nil : child(ptr)
     end
 
     # Looks up a nested value using a custom path separator character.
@@ -208,7 +210,7 @@ module Ucl
     # ```
     def at?(path : String, separator : Char) : Object?
       ptr = Lib.ucl_object_lookup_path_char(@ptr, path.to_unsafe, separator.ord.to_u8)
-      ptr.null? ? nil : Object.new(ptr, owned: false)
+      ptr.null? ? nil : child(ptr)
     end
 
     # Returns the key name of this object within its parent, or `nil`
@@ -231,7 +233,7 @@ module Ucl
         loop do
           cur = Lib.ucl_object_iterate_safe(iter, true)
           break if cur.null?
-          yield Object.new(cur, owned: false)
+          yield child(cur)
         end
       ensure
         Lib.ucl_object_iterate_free(iter)
@@ -256,26 +258,26 @@ module Ucl
     def first : Object
       ptr = Lib.ucl_array_head(@ptr)
       raise Error.new("Empty array") if ptr.null?
-      Object.new(ptr, owned: false)
+      child(ptr)
     end
 
     # Returns the first element of an array, or `nil` if empty.
     def first? : Object?
       ptr = Lib.ucl_array_head(@ptr)
-      ptr.null? ? nil : Object.new(ptr, owned: false)
+      ptr.null? ? nil : child(ptr)
     end
 
     # Returns the last element of an array. Raises `Ucl::Error` if the array is empty.
     def last : Object
       ptr = Lib.ucl_array_tail(@ptr)
       raise Error.new("Empty array") if ptr.null?
-      Object.new(ptr, owned: false)
+      child(ptr)
     end
 
     # Returns the last element of an array, or `nil` if empty.
     def last? : Object?
       ptr = Lib.ucl_array_tail(@ptr)
-      ptr.null? ? nil : Object.new(ptr, owned: false)
+      ptr.null? ? nil : child(ptr)
     end
 
     # Serializes this object tree to a string in the specified format.
@@ -448,8 +450,7 @@ module Ucl
     # Both the original and the duplicate share the same underlying data.
     # For an independent copy, use `#deep_copy`.
     def dup : Object
-      ptr = Lib.ucl_object_ref(@ptr)
-      Object.new(ptr, owned: true)
+      child(@ptr)
     end
 
     # Creates a deep copy of this object tree. The copy is fully independent
@@ -495,6 +496,11 @@ module Ucl
     # Returns the raw `ucl_object_t` pointer for interop with the C library.
     def to_unsafe : Lib::UclObjectT*
       @ptr
+    end
+
+    # The reference count keeps the object if it is deleted from its parent.
+    private def child(ptr : Lib::UclObjectT*) : Object
+      Object.new(Lib.ucl_object_ref(ptr), owned: true, parent: self)
     end
   end
 end
