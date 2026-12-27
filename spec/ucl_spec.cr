@@ -43,6 +43,13 @@ class StrictConfig
   property name : String
 end
 
+class UnmappedConfig
+  include Ucl::Serializable
+  include Ucl::Serializable::Unmapped
+
+  property name : String
+end
+
 class NumericConfig
   include Ucl::Serializable
 
@@ -927,5 +934,11 @@ describe Ucl do
     Ucl::Object.from("a\0b").to_s.should eq("a\0b")
     Ucl::Object.from("a\0b").to_s?.should eq("a\0b")
     Ucl::Object.from("").to_s.should eq("")
+  end
+
+  it "captures unknown keys with Unmapped" do
+    config = UnmappedConfig.from_ucl(%(name = "test"; extra = 1; more { list = [1, "x"]; }))
+    config.ucl_unmapped.should eq({"extra" => 1, "more" => {"list" => [1, "x"]}})
+    UnmappedConfig.from_ucl(config.to_ucl_string).ucl_unmapped.should eq(config.ucl_unmapped)
   end
 end

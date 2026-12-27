@@ -25,6 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `a = 1; a = 2;`. It now returns an array.
 - `Ucl::Object#emit` with `MsgPack` and strings with a null byte were cut off at
   the first null byte.
+- `Ucl::Serializable::Unmapped` did not capture the unknown keys, so
+  `#ucl_unmapped` was always empty.
 
 ## [0.2.0] - 2026-12-23
 

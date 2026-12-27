@@ -134,6 +134,9 @@ module Ucl
               {% end %}
               else
                 on_unknown_ucl_attribute(%key)
+                {% if @type < ::Ucl::Serializable::Unmapped %}
+                  ucl_unmapped[%key] = %child.to_any
+                {% end %}
               end
             end
 
@@ -265,8 +268,7 @@ module Ucl
       property ucl_unmapped = Hash(String, ::Ucl::AnyValue).new
 
       protected def on_unknown_ucl_attribute(key : String)
-        # We can't easily capture arbitrary UCL values here without the object,
-        # so this is handled in the main loop. Override in subclass if needed.
+        # The value is captured in the main loop, which has the object.
       end
 
       protected def on_to_ucl(obj : ::Ucl::Object)
